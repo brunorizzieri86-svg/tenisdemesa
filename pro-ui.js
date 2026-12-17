@@ -1,6 +1,6 @@
 let selectedPlan='annual';
-const PRO_MUTATIONS=new Set(['new-friendly','new-ko','add-athlete','edit-athlete','delete-athlete','roster-new','toggle-present','next-round','redraw-round','finish-friendly','reopen-friendly','manual-score','point','undo','reset-match','delete-tournament','import']);
-const DEMO_LOCKED=new Set(['new-friendly','new-ko','add-athlete','edit-athlete','delete-athlete','roster-new','import']);
+const PRO_MUTATIONS=new Set(['new-friendly','new-ko','add-athlete','quick-add','edit-athlete','delete-athlete','roster-new','toggle-present','next-round','redraw-round','finish-friendly','reopen-friendly','manual-score','point','undo','reset-match','delete-tournament','import']);
+const DEMO_LOCKED=new Set(['new-friendly','new-ko','add-athlete','quick-add','edit-athlete','delete-athlete','roster-new','import']);
 function demoGuard(){if(!demo||L.status().writable)return true;toast('Licença vencida: a demonstração usa só os dados fictícios. Ative o PRO para cadastrar e criar.');return false}
 function proWritable(){return demo||L.status().writable}
 function proGuard(){if(proWritable())return true;toast('Ative o PRO para continuar editando. Seus dados estão preservados.');if($('#dialog')?.open)closeModal();go('pro');return false}

@@ -1,4 +1,4 @@
-const CACHE='super8-table-tennis-v1.5.5';
+const CACHE='super8-table-tennis-v1.5.7';
 const CORE=['./','index.html','style.css','engine.js','app.js','license.js','pro-ui.js','reports.js','manifest.webmanifest','assets/developer-tag.png','assets/developer-logo.png','assets/mesa.webp','assets/raquetes.webp','icons/icon-192.png','icons/icon-512.png','icons/icon-maskable-512.png','icons/apple-touch-icon.png','vendor/jspdf.umd.min.js'];
 self.addEventListener('install',e=>e.waitUntil(caches.open(CACHE).then(c=>c.addAll(CORE)).then(()=>self.skipWaiting())));
 self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k.startsWith('super8-table-tennis-')&&k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim())));
