@@ -1,0 +1,28 @@
+/* Tênis de Mesa Arena — assinatura offline. Somente chave pública neste arquivo. */
+(function(root){
+'use strict';
+const PUBLIC_KEY={"kty":"EC","x":"qBTghkXoo2jT7yldHiHwSMHp0lnhaYvyD56Pox6Ive8","y":"l8meiWtxLOd8WMzRonSjsd3JNMBEVPjC1zT64DrQjes","crv":"P-256"};
+const KEY='tenis-de-mesa-arena-pro-v1',PRODUCT='tenis-de-mesa-arena',DAY=86400000,WHATSAPP='5511953525141';
+const PLANS=Object.freeze({monthly:Object.freeze({name:'Mensal',months:1,cents:3990,discount:0}),semiannual:Object.freeze({name:'Semestral',months:6,cents:21546,discount:10}),annual:Object.freeze({name:'Anual',months:12,cents:38304,discount:20})});
+const idPattern=/^TM-(?:[A-F0-9]{4}(?:-[A-F0-9]{4}){2}|[A-F0-9]{5}(?:-[A-F0-9]{5}){3})$/;
+const money=c=>'R$ '+(c/100).toFixed(2).replace('.',',');
+const to64=b=>{let s='';for(const v of b)s+=String.fromCharCode(v);return btoa(s).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')};
+function from64(s){if(!/^[A-Za-z0-9_-]+$/.test(s))throw Error('Código inválido.');const a=atob(s.replace(/-/g,'+').replace(/_/g,'/')+'='.repeat((4-s.length%4)%4));return Uint8Array.from(a,x=>x.charCodeAt(0))}
+function addMonths(ts,months){const d=new Date(ts),day=d.getUTCDate();d.setUTCDate(1);d.setUTCMonth(d.getUTCMonth()+months);const last=new Date(Date.UTC(d.getUTCFullYear(),d.getUTCMonth()+1,0)).getUTCDate();d.setUTCDate(Math.min(day,last));return d.getTime()}
+function makeId(c){return 'TM-'+Array.from(c.getRandomValues(new Uint8Array(6)),x=>x.toString(16).padStart(2,'0')).join('').toUpperCase().match(/.{4}/g).join('-')}
+function requestUrl(plan,id,until){const p=PLANS[plan];if(!p||!idPattern.test(id))throw Error('Selecione um plano e confira seu ID.');let text='Olá! Gostaria de solicitar a liberação do plano PRO do Tênis de Mesa Arena.\nPlano: '+p.name+' ('+p.months+(p.months>1?' meses':' mês')+')\nValor: '+money(p.cents)+'\nID do aparelho: '+id+(until?'\nLicença atual vence: '+new Date(until).toLocaleDateString('pt-BR'):'')+'\nAguardo instruções para pagamento e código de ativação.';return 'https://wa.me/'+WHATSAPP+'?text='+encodeURIComponent(text)}
+function create({storage=root.localStorage,crypto=root.crypto,now=()=>Date.now(),publicKey=PUBLIC_KEY}={}){
+ let st,verified=null,pending=false,unavailable=false,lastPersist=0;
+ function persist(){try{storage.setItem(KEY,JSON.stringify(st));lastPersist=st.seen;return true}catch{unavailable=true;return false}}
+ function load(){const mem=st;let n=now(),old=null;try{old=JSON.parse(storage.getItem(KEY)||'null')}catch{unavailable=true}if(old&&idPattern.test(old.id)&&Number.isFinite(old.start)&&Number.isFinite(old.seen)&&old.start<=old.seen){st={id:old.id,start:old.start,seen:Math.max(old.seen,n),token:typeof old.token==='string'?old.token:'',anchor:Number.isFinite(old.anchor)?old.anchor:0};if(mem&&mem.id===old.id&&st.anchor===mem.anchor)st.seen=Math.max(st.seen,mem.seen);lastPersist=old.seen}else{st={id:makeId(crypto),start:n,seen:n,token:'',anchor:0};persist()}}
+ function time(){const n=Math.max(st.seen,now());if(n>st.seen)st.seen=n;if(st.seen-lastPersist>=60000)persist();return n}
+ async function decode(token){if(!crypto.subtle)throw Error('Ativação exige HTTPS ou localhost.');if(typeof token!=='string'||token.length>4096)throw Error('Código inválido.');const parts=token.trim().split('.');if(parts.length!==3||parts[0]!=='TM1')throw Error('Código inválido.');const raw=from64(parts[1]),sig=from64(parts[2]);const key=await crypto.subtle.importKey('jwk',publicKey,{name:'ECDSA',namedCurve:'P-256'},false,['verify']);if(!await crypto.subtle.verify({name:'ECDSA',hash:'SHA-256'},key,sig,raw))throw Error('Código inválido ou adulterado.');const p=JSON.parse(new TextDecoder().decode(raw));if(p.product!==PRODUCT||p.device!==st.id||!Object.hasOwn(PLANS,p.plan)||!Number.isSafeInteger(p.issued)||!Number.isSafeInteger(p.until)||p.until<=p.issued||typeof p.nonce!=='string')throw Error('Código incompatível com este aparelho.');if(p.issued>time()+5*60000)throw Error('Confira a data e hora do aparelho.');return p}
+ async function refresh(){load();verified=null;const token=st.token;pending=!!token;try{if(token)verified=await decode(token)}catch{}finally{pending=false}return status()}
+ /* Se o relógio do aparelho já esteve adiantado, um código NOVO (emitido há menos de 3 dias e mais recente que o último usado) corrige a referência de hora. Códigos antigos não voltam o relógio. */
+ async function activate(token){const p=await decode(token),n=now(),resync=p.issued>st.anchor&&Math.abs(n-p.issued)<=3*DAY&&p.until>n&&st.seen>Math.max(n,p.issued)+5*60000,before={...st};if(resync){st.seen=Math.max(n,p.issued);st.start=Math.min(st.start,st.seen);if(verified&&verified.issued>st.seen+5*60000)verified=null}if(p.until<=time())throw Error('Este código já venceu.');if(verified&&verified.until>p.until)throw Error('A licença atual já possui validade maior.');st.token=token.trim();st.anchor=Math.max(st.anchor,p.issued);if(!persist()){st=before;throw Error('Não foi possível guardar a licença.')}verified=p;return status()}
+ function status(){const n=time(),end=verified?verified.until:st.start+15*DAY;let kind=unavailable?'unavailable':pending?'checking':end>n?(verified?'pro':'trial'):'expired';return {id:st.id,kind,until:end,days:Math.max(0,Math.ceil((end-n)/DAY)),plan:verified?.plan||null,writable:kind==='trial'||kind==='pro',licensed:!!verified}}
+ load();const ready=st.token?refresh():Promise.resolve(status());return {ready,refresh,activate,status,requestUrl:(p)=>requestUrl(p,st.id,verified?.until>time()?verified.until:null)};
+}
+const api={create,PLANS,money,requestUrl,addMonths,to64,from64,KEY,PRODUCT,idPattern,PUBLIC_KEY};
+if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.TTLicense=api;
+})(globalThis);
